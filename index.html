@@ -22,6 +22,11 @@ body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 #pad{position:fixed;right:10px;bottom:calc(64px + env(safe-area-inset-bottom,0px));display:grid;grid-template-columns:repeat(3,76px);grid-auto-rows:76px;gap:8px;z-index:4}
 #pad button{font-size:32px;padding:0;color:#fff;background:#0005;border-color:#fff8}#pad button:active{background:#e8890caa}
 #pad [data-k=w]{grid-area:1/2}#pad [data-k=a]{grid-area:2/1}#pad [data-k=s]{grid-area:2/2}#pad [data-k=d]{grid-area:2/3}
+:root{height:100dvh}body{font-size:clamp(12px,2vmin,18px)}
+#stage{min-height:0}
+#tray button{flex:1 1 0;min-width:64px;max-width:160px;padding:4px}
+#tray img{width:100%;max-width:clamp(44px,12vmin,110px);height:auto}
+#pad{grid-template-columns:repeat(3,clamp(56px,14vmin,104px));grid-auto-rows:clamp(56px,14vmin,104px)}
 [hidden]{display:none!important}
 </style></head><body>
 <div class="bar" id="tray"></div>
@@ -226,10 +231,10 @@ function radar(){
 function frame(now){
  requestAnimationFrame(frame);const s=$('stage'),w=s.clientWidth,h=s.clientHeight;if(!w||!h)return;
  gl.setSize(w,h,false);view3.aspect=w/h;
- if(mode==='garage'){halos.children.forEach(r=>r.scale.setScalar(1+.25*Math.sin(now/180)));view3.fov=40;view3.position.set(Math.sin(yaw)*Math.cos(tilt)*dist,Math.sin(tilt)*dist,Math.cos(yaw)*Math.cos(tilt)*dist);view3.lookAt(0,.7,0);view3.updateProjectionMatrix();gl.render(scene,view3);return}
+ if(mode==='garage'){halos.children.forEach(r=>r.scale.setScalar(1+.25*Math.sin(now/180)));view3.fov=40;view3.position.set(Math.sin(yaw)*Math.cos(tilt)*dist,Math.sin(tilt)*dist,Math.cos(yaw)*Math.cos(tilt)*dist).multiplyScalar(Math.max(1,1.1/view3.aspect));view3.lookAt(0,.7,0);view3.updateProjectionMatrix();gl.render(scene,view3);return}
  const dt=Math.min(.05,(now-last)/1000||0);last=now;if(!won)move(dt);
  $('radar').hidden=!!cur;if(!cur)return radar();
- const a=car.a+facing(cur);view3.fov=65;view3.position.set(car.x,.42,car.y);view3.lookAt(car.x+Math.cos(a),.42,car.y+Math.sin(a));view3.updateProjectionMatrix();gl.render(world,view3);
+ const a=car.a+facing(cur);view3.fov=Math.min(90,65*Math.max(1,1/view3.aspect));view3.position.set(car.x,.42,car.y);view3.lookAt(car.x+Math.cos(a),.42,car.y+Math.sin(a));view3.updateProjectionMatrix();gl.render(world,view3);
 }
 function show(m){mode=m;const g=m==='garage';$('tray').hidden=$('garagebar').hidden=!g;$('views').hidden=$('drive').hidden=g;if(g){$('radar').hidden=$('win').hidden=true;say('')}}
 $('build').onclick=()=>{
@@ -248,5 +253,6 @@ function key(e,down){if(mode==='garage')return;const k=e.key.toLowerCase(),m={ar
 addEventListener('keydown',e=>key(e,true));addEventListener('keyup',e=>key(e,false));addEventListener('blur',()=>keys={});
 for(const b of document.querySelectorAll('[data-k]')){b.onpointerdown=()=>keys[b.dataset.k]=true;b.onpointerup=b.onpointerleave=b.onpointercancel=()=>keys[b.dataset.k]=false}
 addEventListener('contextmenu',e=>e.preventDefault());
+gl.setPixelRatio(Math.min(devicePixelRatio,2));
 $('stage').prepend(el);requestAnimationFrame(frame);
 </script></body></html>
