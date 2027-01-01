@@ -27,9 +27,11 @@ body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 #tray button{flex:1 1 0;min-width:64px;max-width:160px;padding:4px}
 #tray img{width:100%;max-width:clamp(44px,12vmin,110px);height:auto}
 #pad{grid-template-columns:repeat(3,clamp(56px,14vmin,104px));grid-auto-rows:clamp(56px,14vmin,104px)}
+#tray{align-items:stretch}
+#hud{order:1;margin-left:auto;flex:none;position:sticky;right:0;display:flex;flex-direction:column;justify-content:center;background:var(--card);border:2px solid var(--soft);border-radius:10px;padding:4px 10px;text-align:right;font-weight:700;white-space:pre-line}
 [hidden]{display:none!important}
 </style></head><body>
-<div class="bar" id="tray"></div>
+<div class="bar" id="tray"><div id="hud"></div></div>
 <div class="bar" id="views" hidden></div>
 <div id="stage"><canvas id="radar" width="600" height="600" style="object-fit:contain" hidden></canvas><div id="msg" role="status"></div><div id="win" hidden><h2>You escaped!</h2><p id="time"></p><div class="bar"><button id="edit2">Edit robot</button><button id="again2">New maze</button></div></div></div>
 <div class="bar" id="garagebar"><button id="del">Remove selected</button><button id="shorter" hidden>Axle −</button><button id="longer" hidden>Axle +</button><button id="build">🔨 BUILD ROBOT</button></div>
@@ -56,10 +58,11 @@ const shapes={
  axle(g){box(1.5,.09,.04,0x33363d,0,0,0,g);box(1.5,.04,.09,0x33363d,0,0,0,g);cyl(.1,.1,0x999fa8,-.72,0,0,g,'x')},
  cam(g){box(.55,.42,.3,0x2b3550,0,0,0,g);box(.5,.08,.26,0xf0f0ec,0,.25,0,g);cyl(.15,.12,0x111216,0,0,-.19,g,'z');cyl(.08,.14,0x44aaff,0,0,-.2,g,'z')},
  sen(g){box(.8,.38,.28,0xf0f0ec,0,0,0,g);for(const x of[-.2,.2]){cyl(.17,.18,0x1d1f24,x,0,-.18,g,'z');cyl(.11,.2,0xc4161c,x,0,-.19,g,'z');cyl(.05,.22,0x333333,x,0,-.19,g,'z')}},
+ bearing(g){cyl(.17,.3,0xc4161c,0,0,0,g);box(.5,.06,.24,0x8d939c,0,.13,0,g);mesh(new T.SphereGeometry(.16,16,12),0xc8ccd2,0,-.22,0,g)},
  split(g){box(.75,.2,.46,0xfdd835,0,0,0,g);box(.16,.08,.16,0x15171b,-.26,.13,0,g);for(const z of[-.13,.13])box(.16,.08,.14,0x15171b,.26,.13,z,g)},
  wire(g){const c=new T.CatmullRomCurve3([V(-.6,0,0),V(-.2,.3,.3),V(.2,-.1,-.2),V(.6,0,0)]);mesh(new T.TubeGeometry(c,30,.05,6),0x222428,0,0,0,g);for(const x of[-.65,.65])box(.2,.16,.18,0xe8e8e4,x,0,0,g)}
 };
-const label={motor:'Motor',wheel:'Wheel',axle:'Axle',cam:'Camera',sen:'Sensor',split:'Splitter',wire:'Wire'};
+const label={motor:'Motor',wheel:'Wheel',axle:'Axle',cam:'Camera',sen:'Sensor',split:'Splitter',bearing:'Bearing',wire:'Wire'};
 
 // thumbnails of the real part models
 gl.setSize(144,104,false);
@@ -74,7 +77,7 @@ lights(scene);scene.add(robot,cables,new T.GridHelper(14,14,0x8890a0,0x8890a0));
 // EV3-style controller, frame and caster
 box(1.5,.18,2.2,0x9aa0a8,0,.62,0,robot);box(1.4,.6,1.7,0xf0f0ec,0,1.15,0,robot);box(1.44,.18,1.74,0x8d939c,0,.86,0,robot);
 box(.8,.05,.6,0x9fb4a0,0,1.47,-.35,robot);for(const[x,z]of[[0,.3],[-.22,.3],[.22,.3],[0,.08],[0,.52]])box(.17,.07,.17,0x50555e,x,1.48,z,robot);
-box(.3,.12,.2,0xc4161c,0,.66,-1.2,robot);cyl(.14,.3,0xc4161c,0,.4,.95,robot);mesh(new T.SphereGeometry(.16,16,12),0xc8ccd2,0,.16,.95,robot);
+box(.3,.12,.2,0xc4161c,0,.66,-1.2,robot);
 function tag(t,x,y,z){const c=document.createElement('canvas');c.width=c.height=64;const q=c.getContext('2d');q.fillStyle='#18202e';q.fillRect(8,8,48,48);q.fillStyle='#fff';q.font='bold 38px sans-serif';q.textAlign='center';q.fillText(t,32,46);
  const s=new T.Sprite(new T.SpriteMaterial({map:new T.CanvasTexture(c)}));s.position.set(x,y,z);s.scale.set(.27,.27,1);robot.add(s)}
 const ports=[];
@@ -84,7 +87,7 @@ const parts=[];let sel=null;
 const names=['Front','Front-right','Right','Back-right','Back','Back-left','Left','Front-left'];
 const facing=p=>Math.round(Math.atan2(p.x,-p.z)/(Math.PI/4))*Math.PI/4;
 const dirName=p=>names[(Math.round(facing(p)/(Math.PI/4))+8)%8];
-const max={motor:8,wheel:16,axle:16,cam:8,sen:8,split:8,wire:24};
+const max={motor:8,wheel:16,axle:16,cam:8,sen:8,split:8,wire:24,bearing:2};
 function add(type){
  const n=parts.filter(p=>p.type===type).length;
  if(n>=max[type])return say('No more of that part.');
@@ -93,6 +96,7 @@ function add(type){
  else{shapes[type](p.g);p.g.traverse(o=>o.userData.h=p);robot.add(p.g);
   if(type==='motor'){p.x=n<4?(n%2?.95:-.95):0;p.z=[-.55,-.55,.65,.65,-.55,.65,0,1][n]}
   else if(type==='cam'||type==='sen'){p.x=[0,0,-.9,.9,-.7,.7,-.7,.7][n];p.z=[-1.3,1.3,0,0,-1.3,-1.3,1.3,1.3][n];if(type==='sen'&&n<2)p.x=.6}
+  else if(type==='bearing'){p.x=0;p.z=n?-.95:.95}
   else if(type==='split'){p.x=1.8;p.z=-1.5+n*.55;p.io=[0,1,2].map(k=>({sp:p,k}))}
   else{p.x=n%2?2.3:-2.3;p.z=-1.5+Math.floor(n/2)*.9}}
  parts.push(p);sel=p;update();say('');
@@ -116,11 +120,28 @@ function glow(){
  const e=grab||(sel&&sel.ends&&sel.ends.find(x=>!x.at));if(!e)return;
  for(const t of targets(e)){const r=new T.Mesh(new T.SphereGeometry(.22,14,10),new T.MeshBasicMaterial({color:e.wire.color,transparent:true,opacity:.55,depthTest:false}));r.position.copy(posOf(t));halos.add(r)}
 }
+// weights in grams are game values; 888 g (basic robot with one bearing) runs at +15%; lighter robots go faster; the 2nd motor weighs 200 g and later ones 270 g
+const grams={motor:120,wheel:40,axle:4,cam:300,sen:200,wire:15,split:10,bearing:100};
+const weight=()=>{const m=parts.filter(p=>p.type==='motor').length;return parts.reduce((n,p)=>n+grams[p.type],350)+(m>1?80:0)+Math.max(0,m-2)*150};
+const speed=()=>{const w=weight();return w<888?Math.min(1.5,1.15+(888-w)*.0015):Math.max(.25,1.15*Math.pow(888/w,1.7))};
+function quirks(){
+ const[l,r]=[-1,1].map(s=>{const w=parts.filter(p=>p.type==='wheel'&&p.on&&p.on.on&&Math.sign(p.x)===s);return w.length&&{z:w.reduce((n,p)=>n+p.z,0)/w.length,x:w.reduce((n,p)=>n+Math.abs(p.x),0)/w.length}});
+ if(!l||!r)return{pull:0,wobble:0};
+ const dz=Math.abs(l.z-r.z)>.15?l.z-r.z:0,dx=Math.abs(l.x-r.x)>.15?l.x-r.x:0;
+ return{pull:Math.max(-.9,Math.min(.9,dz*.6+dx*.5)),wobble:Math.min(.8,Math.abs(dz)*.5)};
+}
+// more wheels on axles give more grip for turning
+const grip=()=>{const n=parts.filter(p=>p.type==='wheel'&&p.on&&p.on.on).length;return Math.min(1,(n>=4?.8:n===3?.55:.35)+.2*parts.filter(p=>p.type==='bearing').length)};
+function stats(){
+ const q=quirks();
+ $('hud').textContent=`Weight: ${weight()} g\nSpeed: ${speed()>1?'+':'−'}${Math.abs(Math.round((speed()-1)*100))}%\nTurning: ${Math.round(grip()*100)}%`+(q.pull||q.wobble?'\n⚠ Uneven wheels':'');
+}
 function update(){
  for(const p of parts){
   if(p.type==='motor'){p.x=Math.abs(p.x)<.48?0:Math.sign(p.x)*.95;p.z=clamp(p.z,-1,1);p.g.position.set(p.x,.65,p.z)}
   if(p.type==='cam'||p.type==='sen'){p.x=clamp(p.x,-1,1);p.z=clamp(p.z,-1.35,1.35);const top=Math.abs(p.x)<.6&&Math.abs(p.z)<.8;p.g.position.set(p.x,top?1.72:.93,p.z);p.g.rotation.y=-facing(p)}
  }
+ for(const p of parts)if(p.type==='bearing'){p.x=clamp(p.x,-.65,.65);p.z=clamp(p.z,-1.05,1.05);p.g.position.set(p.x,.38,p.z)}
  for(const p of parts)if(p.type==='split'){p.x=clamp(p.x,-4,4);p.z=clamp(p.z,-4,4);const ax=Math.abs(p.x),az=Math.abs(p.z);p.g.position.set(p.x,ax<.7&&az<.85?1.6:ax<.9&&az<1.2?.82:.12,p.z)}
  for(const p of parts)if(p.type==='axle'){const m=p.on;if(m){p.x=m.x+p.s*(.34+p.len/2);p.z=m.z-.35;p.g.rotation.y=p.s>0?Math.PI:0}p.g.scale.x=(p.len||1.4)/1.5;p.g.position.set(p.x,m?.65:.12,p.z)}
  for(const p of parts)if(p.type==='wheel'){const a=p.on;if(a&&a.on){p.x=tip(a)-a.s*(.15+p.slot*.42);p.z=a.z}p.g.position.set(p.x,.65,p.z)}
@@ -132,7 +153,7 @@ function update(){
   mesh(new T.TubeGeometry(new T.QuadraticBezierCurve3(a,m,b),24,.045,6),w.color,0,0,0,cables);
  }
  for(const p of parts)p.g.traverse(o=>o.material&&o.material.emissive.setHex(p===sel?0x444418:0));
- glow();
+ glow();stats();
 }
 $('del').onclick=()=>{
  if(!sel)return say('Tap a part first.');
@@ -201,14 +222,15 @@ function newMaze(){
  const blades=new T.InstancedMesh(new T.ConeGeometry(.025,.11,3),mat(0x76c247),2500),o=new T.Object3D();
  for(let i=0;i<2500;i++){o.position.set(Math.random()*N,.05,Math.random()*N);o.scale.y=.5+Math.random();o.updateMatrix();blades.setMatrixAt(i,o.matrix)}world.add(blades);
  grid.forEach((r,y)=>r.forEach((v,x)=>{if(v===1)box(1,.75,1,(x+y)%2?0xb7a98f:0xa89a80,x+.5,.375,y+.5,world);
-  if(v===2){cyl(.05,1.2,0xeeeeee,x+.5,.6,y+.5,world);box(.45,.3,.04,0xffd21c,x+.73,1.05,y+.5,world);cyl(.4,.02,0xffd21c,x+.5,.02,y+.5,world)}}));
+  if(v===2){cyl(.05,1.2,0xeeeeee,x+.5,.6,y+.5,world);box(.45,.3,.04,0xffd21c,x+.73,1.05,y+.5,world);box(.04,.3,.45,0xffd21c,x+.5,1.05,y+.73,world);cyl(.4,.02,0xffd21c,x+.5,.02,y+.5,world)}}));
 }
 function ray(a){const hits=[];let inside=false;for(let d=0;d<4&&hits.length<3;d+=.02){const v=grid[(car.y+Math.sin(a)*d)|0]?.[(car.x+Math.cos(a)*d)|0];if(v===undefined)break;if(!!v!==inside){inside=!!v;hits.push({d,v:v||1})}}return hits}
 function move(dt){
  const f=(keys.w?1:0)-(keys.s?1:0),t=(keys.d?1:0)-(keys.a?1:0);
  const side=(s,c)=>{const n=driven(s);return n?clamp(c,-1,1):0};
- const L=side(-1,f+t),R=side(1,f-t);car.a+=(L-R)*1.4*dt;
- const v=(L+R)*.8*dt,free=(x,y)=>[[1,1],[-1,1],[1,-1],[-1,-1]].every(([i,j])=>grid[(y+j*.18)|0][(x+i*.18)|0]!==1);
+ const k=speed(),L=side(-1,f+t)*k,R=side(1,f-t)*k;const turning=f&&t;car.a+=(turning?2*t*k:L-R)*1.4*dt*grip();
+ const v=(turning?2*f*k*grip():L+R)*.8*dt,free=(x,y)=>[[1,1],[-1,1],[1,-1],[-1,-1]].every(([i,j])=>grid[(y+j*.18)|0][(x+i*.18)|0]!==1);
+ const q=quirks();car.odo=(car.odo||0)+Math.abs(v);car.a+=v*(q.pull+Math.sin(car.odo*9)*q.wobble*3);
  const nx=car.x+Math.cos(car.a)*v,ny=car.y+Math.sin(car.a)*v;if(free(nx,car.y))car.x=nx;if(free(car.x,ny))car.y=ny;
  if(grid[car.y|0][car.x|0]===2){won=1;keys={};$('time').textContent=`Time: ${Math.round((Date.now()-start)/1000)} seconds`;$('win').hidden=false}
 }
@@ -236,7 +258,7 @@ function frame(now){
  $('radar').hidden=!!cur;if(!cur)return radar();
  const a=car.a+facing(cur);view3.fov=Math.min(90,65*Math.max(1,1/view3.aspect));view3.position.set(car.x,.42,car.y);view3.lookAt(car.x+Math.cos(a),.42,car.y+Math.sin(a));view3.updateProjectionMatrix();gl.render(world,view3);
 }
-function show(m){mode=m;const g=m==='garage';$('tray').hidden=$('garagebar').hidden=!g;$('views').hidden=$('drive').hidden=g;if(g){$('radar').hidden=$('win').hidden=true;say('')}}
+function show(m){mode=m;const g=m==='garage';$('tray').hidden=$('garagebar').hidden=$('hud').hidden=!g;$('views').hidden=$('drive').hidden=g;if(g){$('radar').hidden=$('win').hidden=true;say('')}}
 $('build').onclick=()=>{
  for(const[x,n]of[[-1,'left'],[1,'right']])if(!driven(x))return say(`The ${n} side has no powered wheel. It needs a motor, axle and wheel, with the motor wired to A, B, C or D.`);
  const loose=parts.find(p=>(p.type==='cam'||p.type==='sen')&&!'1234'.includes(links(p)||'?'));
@@ -254,5 +276,5 @@ addEventListener('keydown',e=>key(e,true));addEventListener('keyup',e=>key(e,fal
 for(const b of document.querySelectorAll('[data-k]')){b.onpointerdown=()=>keys[b.dataset.k]=true;b.onpointerup=b.onpointerleave=b.onpointercancel=()=>keys[b.dataset.k]=false}
 addEventListener('contextmenu',e=>e.preventDefault());
 gl.setPixelRatio(Math.min(devicePixelRatio,2));
-$('stage').prepend(el);requestAnimationFrame(frame);
+$('stage').prepend(el);stats();requestAnimationFrame(frame);
 </script></body></html>
