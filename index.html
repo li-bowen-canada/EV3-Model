@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Robot Maze Lab</title>
+<title>index</title>
 <meta name="claude:search" content="A 3D robot building and maze game inspired by LEGO EV3. Players place motors, axles, wheels, cameras and distance sensors, plug in cables, then drive through a grassy open-air maze using camera views or a radar.">
 <style>
 :root{--bg:#e9edf2;--card:#fff;--ink:#18202e;--soft:#c9d0da;box-sizing:border-box;height:100%;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
@@ -29,13 +29,15 @@ body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 #pad{grid-template-columns:repeat(3,clamp(56px,14vmin,104px));grid-auto-rows:clamp(56px,14vmin,104px)}
 #tray{align-items:stretch}
 #hud{order:1;margin-left:auto;flex:none;position:sticky;right:0;display:flex;flex-direction:column;justify-content:center;background:var(--card);border:2px solid var(--soft);border-radius:10px;padding:4px 10px;text-align:right;font-weight:700;white-space:pre-line}
+#pad{display:block;width:clamp(140px,30vmin,230px);aspect-ratio:1;border-radius:50%;background:#0005;border:2px solid #fff8;touch-action:none}
+#knob{position:absolute;left:30%;top:30%;width:40%;height:40%;border-radius:50%;background:#fffb;pointer-events:none}
 [hidden]{display:none!important}
 </style></head><body>
 <div class="bar" id="tray"><div id="hud"></div></div>
 <div class="bar" id="views" hidden></div>
 <div id="stage"><canvas id="radar" width="600" height="600" style="object-fit:contain" hidden></canvas><div id="msg" role="status"></div><div id="win" hidden><h2>You escaped!</h2><p id="time"></p><div class="bar"><button id="edit2">Edit robot</button><button id="again2">New maze</button></div></div></div>
 <div class="bar" id="garagebar"><button id="del">Remove selected</button><button id="shorter" hidden>Axle −</button><button id="longer" hidden>Axle +</button><button id="build">🔨 BUILD ROBOT</button></div>
-<div class="bar" id="drive" hidden><button id="again">New maze</button><button id="back">Edit robot</button><div id="pad"><button data-k="w" aria-label="Forward">▲</button><button data-k="a" aria-label="Left">◀</button><button data-k="s" aria-label="Back">▼</button><button data-k="d" aria-label="Right">▶</button></div></div>
+<div class="bar" id="drive" hidden><button id="again">New maze</button><button id="back">Edit robot</button><div id="pad" aria-label="Joystick"><div id="knob"></div></div></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
 const $=id=>document.getElementById(id), T=THREE, say=t=>$('msg').textContent=t;
@@ -222,17 +224,17 @@ function newMaze(){
  const blades=new T.InstancedMesh(new T.ConeGeometry(.025,.11,3),mat(0x76c247),2500),o=new T.Object3D();
  for(let i=0;i<2500;i++){o.position.set(Math.random()*N,.05,Math.random()*N);o.scale.y=.5+Math.random();o.updateMatrix();blades.setMatrixAt(i,o.matrix)}world.add(blades);
  grid.forEach((r,y)=>r.forEach((v,x)=>{if(v===1)box(1,.75,1,(x+y)%2?0xb7a98f:0xa89a80,x+.5,.375,y+.5,world);
-  if(v===2){cyl(.05,1.2,0xeeeeee,x+.5,.6,y+.5,world);box(.45,.3,.04,0xffd21c,x+.73,1.05,y+.5,world);box(.04,.3,.45,0xffd21c,x+.5,1.05,y+.73,world);cyl(.4,.02,0xffd21c,x+.5,.02,y+.5,world)}}));
+  if(v===2){cyl(.05,1.2,0xeeeeee,x+.5,.6,y+.5,world);const flag=new T.Group();flag.position.set(x+.5,1.05,y+.5);box(.45,.3,.04,0xffd21c,.23,0,0,flag);world.add(flag);world.flag=flag;cyl(.4,.02,0xffd21c,x+.5,.02,y+.5,world)}}));
 }
 function ray(a){const hits=[];let inside=false;for(let d=0;d<4&&hits.length<3;d+=.02){const v=grid[(car.y+Math.sin(a)*d)|0]?.[(car.x+Math.cos(a)*d)|0];if(v===undefined)break;if(!!v!==inside){inside=!!v;hits.push({d,v:v||1})}}return hits}
 function move(dt){
- const f=(keys.w?1:0)-(keys.s?1:0),t=(keys.d?1:0)-(keys.a?1:0);
+ const f=clamp((keys.w?1:0)-(keys.s?1:0)+joy.f,-1,1),t=clamp((keys.d?1:0)-(keys.a?1:0)+joy.t,-1,1);
  const side=(s,c)=>{const n=driven(s);return n?clamp(c,-1,1):0};
  const k=speed(),L=side(-1,f+t)*k,R=side(1,f-t)*k;const turning=f&&t;car.a+=(turning?2*t*k:L-R)*1.4*dt*grip();
  const v=(turning?2*f*k*grip():L+R)*.8*dt,free=(x,y)=>[[1,1],[-1,1],[1,-1],[-1,-1]].every(([i,j])=>grid[(y+j*.18)|0][(x+i*.18)|0]!==1);
  const q=quirks();car.odo=(car.odo||0)+Math.abs(v);car.a+=v*(q.pull+Math.sin(car.odo*9)*q.wobble*3);
  const nx=car.x+Math.cos(car.a)*v,ny=car.y+Math.sin(car.a)*v;if(free(nx,car.y))car.x=nx;if(free(car.x,ny))car.y=ny;
- if(grid[car.y|0][car.x|0]===2){won=1;keys={};$('time').textContent=`Time: ${Math.round((Date.now()-start)/1000)} seconds`;$('win').hidden=false}
+ if(grid[car.y|0][car.x|0]===2){won=1;keys={};$('time').textContent=`Time: ${((Date.now()-start)/1000).toFixed(2)} seconds`;$('win').hidden=false}
 }
 let blips=[],swept=0;
 function radar(){
@@ -256,6 +258,7 @@ function frame(now){
  if(mode==='garage'){halos.children.forEach(r=>r.scale.setScalar(1+.25*Math.sin(now/180)));view3.fov=40;view3.position.set(Math.sin(yaw)*Math.cos(tilt)*dist,Math.sin(tilt)*dist,Math.cos(yaw)*Math.cos(tilt)*dist).multiplyScalar(Math.max(1,1.1/view3.aspect));view3.lookAt(0,.7,0);view3.updateProjectionMatrix();gl.render(scene,view3);return}
  const dt=Math.min(.05,(now-last)/1000||0);last=now;if(!won)move(dt);
  $('radar').hidden=!!cur;if(!cur)return radar();
+ const g=world.flag;g.rotation.y=Math.atan2(car.x-g.position.x,car.y-g.position.z);
  const a=car.a+facing(cur);view3.fov=Math.min(90,65*Math.max(1,1/view3.aspect));view3.position.set(car.x,.42,car.y);view3.lookAt(car.x+Math.cos(a),.42,car.y+Math.sin(a));view3.updateProjectionMatrix();gl.render(world,view3);
 }
 function show(m){mode=m;const g=m==='garage';$('tray').hidden=$('garagebar').hidden=$('hud').hidden=!g;$('views').hidden=$('drive').hidden=g;if(g){$('radar').hidden=$('win').hidden=true;say('')}}
@@ -273,7 +276,15 @@ $('back').onclick=$('edit2').onclick=()=>show('garage');$('again').onclick=$('ag
 function key(e,down){if(mode==='garage')return;const k=e.key.toLowerCase(),m={arrowup:'w',arrowdown:'s',arrowleft:'a',arrowright:'d'}[k]||k;
  if('wasd'.includes(m)){keys[m]=down;e.preventDefault()}if(down&&radios[k-1])pick(k-1)}
 addEventListener('keydown',e=>key(e,true));addEventListener('keyup',e=>key(e,false));addEventListener('blur',()=>keys={});
-for(const b of document.querySelectorAll('[data-k]')){b.onpointerdown=()=>keys[b.dataset.k]=true;b.onpointerup=b.onpointerleave=b.onpointercancel=()=>keys[b.dataset.k]=false}
+const joy={f:0,t:0},pad=$('pad');
+function stick(e){
+ const r=pad.getBoundingClientRect(),h=r.width/2;let x=(e.clientX-r.left-h)/(h*.7),y=(e.clientY-r.top-h)/(h*.7);const m=Math.max(1,Math.hypot(x,y));x/=m;y/=m;
+ const dead=v=>Math.abs(v)<.25?0:v;joy.t=dead(x);joy.f=-dead(y);$('knob').style.transform=`translate(${x*75}%,${y*75}%)`;
+}
+function letGo(){joy.f=joy.t=0;$('knob').style.transform=''}
+pad.onpointerdown=e=>{pad.setPointerCapture(e.pointerId);stick(e)};
+pad.onpointermove=e=>{if(pad.hasPointerCapture(e.pointerId))stick(e)};
+pad.onpointerup=pad.onpointercancel=pad.onlostpointercapture=letGo;
 addEventListener('contextmenu',e=>e.preventDefault());
 gl.setPixelRatio(Math.min(devicePixelRatio,2));
 $('stage').prepend(el);stats();requestAnimationFrame(frame);
